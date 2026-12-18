@@ -4,6 +4,13 @@
   <img src="https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/duckdns.png" height="256" width="256" alt="DuckDNS project logo" />
 </p>
 
+> **Fork flo06800.** Upstream (csp33) cleans the TXT record with `clear=true` and no `txt`
+> parameter: DuckDNS takes it for an IP update and wipes the domain's A/AAAA records after every
+> challenge. This fork sends `txt=&clear=true`, fails the challenge when DuckDNS answers `KO`, keeps
+> the token out of error messages, and publishes `ghcr.io/flo06800/cert-manager-duckdns-webhook`
+> (tag `sha-<commit>`, multi-arch) from `.github/workflows/image.yml`. Use the upstream chart 1.1.3 and
+> override `image.repository` / `image.tag` (`sha-xxxxxxx@sha256:...`).
+
 # DuckDNS Webhook for cert-manager
 
 This WebHook solves the DNS01 challenge to prove ownership of DuckDNS domains.

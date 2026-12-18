@@ -1,0 +1,66 @@
+# Fork flo06800: tests, then the image on ghcr.io/flo06800/cert-manager-duckdns-webhook,
+# tagged sha-<commit>. Deploy it pinned by digest (tag sha-xxxxxxx@sha256:...).
+name: Image
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE_NAME: ghcr.io/flo06800/cert-manager-duckdns-webhook
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      # src (main) holds the cert-manager conformance suite: it needs a real DuckDNS domain
+      # and the kubebuilder assets (make test), so it is left out here.
+      - name: Unit tests
+        run: go test -v ./src/duckdns/... ./src/helpers/... ./src/config/...
+
+  publish:
+    needs: test
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha
+          labels: |
+            org.opencontainers.image.source=https://github.com/flo06800/cert-manager-duckdns-webhook
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Digest to pin
+        run: |
+          echo "image: ${{ steps.meta.outputs.tags }}@${{ steps.build.outputs.digest }}" | tee -a "$GITHUB_STEP_SUMMARY"

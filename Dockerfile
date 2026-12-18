@@ -1,4 +1,4 @@
-FROM golang:1.22-alpine3.20 AS build_deps
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine AS build_deps
 
 RUN apk add --no-cache git
 
@@ -11,11 +11,14 @@ RUN go mod download
 
 FROM build_deps AS build
 
+ARG TARGETOS
+ARG TARGETARCH
+
 COPY . .
 
-RUN CGO_ENABLED=0 go build -o webhook -ldflags '-w -extldflags "-static"' ./src
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -o webhook -ldflags '-w -extldflags "-static"' ./src
 
-FROM alpine:3.20
+FROM alpine:3.22
 
 RUN apk add --no-cache ca-certificates
 

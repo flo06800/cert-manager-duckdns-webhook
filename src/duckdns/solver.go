@@ -2,6 +2,9 @@ package duckdns
 
 import (
 	"context"
+	"fmt"
+	"strings"
+
 	"github.com/cert-manager/cert-manager/pkg/acme/webhook/apis/acme/v1alpha1"
 	"github.com/csp33/cert-manager-duckdns-webhook/src/config"
 	"github.com/csp33/cert-manager-duckdns-webhook/src/helpers"
@@ -55,7 +58,7 @@ func (solver *Solver) Present(ch *v1alpha1.ChallengeRequest) error {
 		return err
 	}
 	klog.Infof("Got status %v body %v when updating TXT record with %v for %v", res.Status, body, ch.Key, ch.ResolvedFQDN)
-	return nil
+	return checkDuckDNSAnswer(body, ch.ResolvedFQDN)
 }
 
 func (solver *Solver) CleanUp(ch *v1alpha1.ChallengeRequest) error {
@@ -75,8 +78,7 @@ func (solver *Solver) CleanUp(ch *v1alpha1.ChallengeRequest) error {
 		return err
 	}
 	klog.Infof("Got status %v body %v when cleaning TXT record for %v", res.Status, body, ch.ResolvedFQDN)
-
-	return nil
+	return checkDuckDNSAnswer(body, ch.ResolvedFQDN)
 }
 
 func (solver *Solver) createDuckDNSConnector(ch *v1alpha1.ChallengeRequest) (*Connector, string, error) {
@@ -96,4 +98,14 @@ func (solver *Solver) createDuckDNSConnector(ch *v1alpha1.ChallengeRequest) (*Co
 
 	connector := solver.connectorCreator(*token)
 	return connector, domain, nil
+}
+
+// checkDuckDNSAnswer turns a refused update into an error: DuckDNS answers HTTP 200 with "KO"
+// (bad token, unknown domain), which would otherwise leave cert-manager waiting for a TXT record
+// that was never set.
+func checkDuckDNSAnswer(body, fqdn string) error {
+	if strings.HasPrefix(body, "OK") {
+		return nil
+	}
+	return fmt.Errorf("DuckDNS refused the TXT update for %v: %q", fqdn, body)
 }
